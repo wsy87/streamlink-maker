@@ -1,0 +1,61 @@
+name: Build StreamLink App
+
+on:
+  workflow_dispatch: # 允许手动触发
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with: { node-version: 18 }
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Tauri CLI
+        run: npm install -g @tauri-apps/cli
+
+      - name: Prepare Project Files
+        run: |
+          mkdir dist
+          mkdir src-tauri
+          mkdir src-tauri/src
+          
+          # 创建 package.json
+          echo '{"name":"streamlink","version":"1.0.0","scripts":{"build":"tauri build"},"devDependencies":{"@tauri-apps/cli":"^1.5"}}' > package.json
+          
+          # 创建 Cargo.toml
+          echo '[package]
+          name = "app"
+          version = "0.1.0"
+          edition = "2021"
+          [dependencies]
+          tauri = { version = "1", features = ["shell-open"] }
+          serde = { version = "1", features = ["derive"] }
+          serde_json = "1"' > src-tauri/Cargo.toml
+          
+          # 创建 main.rs
+          echo '#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+          fn main() { tauri::Builder::default().run(tauri::generate_context!()).expect("error"); }' > src-tauri/src/main.rs
+          
+          # 创建 tauri.conf.json
+          echo '{"build":{"frontendDist":"../dist"},"package":{"productName":"StreamLink","version":"1.0.0"},"tauri":{"bundle":{"active":true,"targets":["msi"],"identifier":"com.streamlink.dev"},"windows":[{"title":"StreamLink","width":800,"height":600}]}}' > src-tauri/tauri.conf.json
+          
+          # 创建界面文件
+          echo '<h1 style="color:white;background:#165DFF;padding:20px;">StreamLink 4K Ready</h1>' > dist/index.html
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Build Windows Installer
+        run: npm run build
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v3
+        with:
+          name: StreamLink-Setup
+          path: src-tauri/target/release/bundle/msi/*.msi
